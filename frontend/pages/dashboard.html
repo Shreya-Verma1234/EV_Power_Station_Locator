@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — VoltMap</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    body { overflow: auto; }
+    .refresh-btn { background: var(--accent); border: none; color: #0a0e1a; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+    .badge-role { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 600; }
+    .badge-role.admin { background: rgba(255,184,48,0.15); color: var(--warn); }
+    .badge-role.user { background: rgba(0,184,255,0.15); color: var(--accent2); }
+    .session-active { color: var(--accent); font-weight: 600; }
+    .session-ended { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand"><span class="bolt">⚡</span> VoltMap</div>
+    <div class="nav-links">
+      <a href="../index.html">Map</a>
+      <a href="dashboard.html" class="active">Dashboard</a>
+    </div>
+    <div class="nav-auth" id="navAuth"></div>
+  </nav>
+
+  <div class="dashboard-page">
+    <div class="dash-content">
+      <div class="dash-title">Admin Dashboard</div>
+      <div class="dash-sub">Live overview of all stations, users, and sessions</div>
+
+      <!-- Stats -->
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card"><div class="num" id="statStations">5</div><div class="lbl">Total Stations</div></div>
+        <div class="stat-card"><div class="num" id="statAvail">3</div><div class="lbl">Available Now</div></div>
+        <div class="stat-card"><div class="num" id="statSessions">4</div><div class="lbl">Active Sessions</div></div>
+        <div class="stat-card"><div class="num" id="statUsers">12</div><div class="lbl">Registered Users</div></div>
+        <div class="stat-card"><div class="num" id="statRevenue">₹2,840</div><div class="lbl">Today's Revenue</div></div>
+      </div>
+
+      <div class="dash-grid">
+        <!-- Active Sessions -->
+        <div class="dash-panel">
+          <div class="panel-head">
+            <span><span class="live-dot"></span> Active Charging Sessions</span>
+            <button class="refresh-btn" onclick="loadDashboard()">↻ Refresh</button>
+          </div>
+          <div class="panel-body">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Station</th>
+                  <th>Vehicle</th>
+                  <th>Start</th>
+                  <th>Est. Cost</th>
+                </tr>
+              </thead>
+              <tbody id="activeSessions"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Registered Users -->
+        <div class="dash-panel">
+          <div class="panel-head">
+            <span>👤 Registered Users</span>
+          </div>
+          <div class="panel-body">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Vehicle</th>
+                  <th>Role</th>
+                  <th>Sessions</th>
+                </tr>
+              </thead>
+              <tbody id="userTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Session History -->
+        <div class="dash-panel" style="grid-column: 1 / -1;">
+          <div class="panel-head">
+            <span>📋 Recent Session History</span>
+          </div>
+          <div class="panel-body">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Station</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Duration</th>
+                  <th>Energy</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="sessionHistory"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:5000/api';
+
+    // Mock data
+    const mockActiveSessions = [
+      { user: 'Ravi K.', station: 'VoltPoint Station', vehicle: 'Tata Nexon EV', start: '14:30', cost: '₹96' },
+      { user: 'Priya S.', station: 'ChargeEase Mall Point', vehicle: 'MG ZS EV', start: '13:45', cost: '₹187' },
+      { user: 'Amit P.', station: 'Tata Power EZ Charge', vehicle: 'Ather 450X', start: '15:10', cost: '₹42' },
+      { user: 'Sneha R.', station: 'Tata Power EZ Charge', vehicle: 'Nexon EV Max', start: '15:00', cost: '₹56' },
+    ];
+
+    const mockUsers = [
+      { name: 'Ravi Kumar', email: 'ravi@example.com', vehicle: 'Tata Nexon EV', role: 'user', sessions: 14 },
+      { name: 'Priya Sharma', email: 'priya@example.com', vehicle: 'MG ZS EV', role: 'user', sessions: 22 },
+      { name: 'Amit Patel', email: 'amit@example.com', vehicle: 'Ather 450X', role: 'user', sessions: 8 },
+      { name: 'Sneha Rao', email: 'sneha@example.com', vehicle: 'Nexon EV Max', role: 'user', sessions: 19 },
+      { name: 'Admin', email: 'admin@voltmap.in', vehicle: '—', role: 'admin', sessions: 0 },
+    ];
+
+    const mockHistory = [
+      { user: 'Ravi K.', station: 'GreenCharge Hub', start: '10:00', end: '11:30', duration: '1h 30m', energy: '18 kWh', amount: '₹216', status: 'completed' },
+      { user: 'Priya S.', station: 'ChargeEase Mall Point', start: '09:15', end: '10:00', duration: '45m', energy: '22.5 kWh', amount: '₹168', status: 'completed' },
+      { user: 'Amit P.', station: 'NTPC EV Charger', start: '08:00', end: '09:00', duration: '1h', energy: '7.2 kWh', amount: '₹80', status: 'completed' },
+      { user: 'Sneha R.', station: 'VoltPoint Station', start: '07:30', end: '08:30', duration: '1h', energy: '22 kWh', amount: '₹96', status: 'completed' },
+    ];
+
+    async function loadDashboard() {
+      try {
+        const token = localStorage.getItem('voltmap_token');
+        const [sessRes, userRes, histRes] = await Promise.all([
+          fetch(`${API}/sessions/active`, { headers: { 'Authorization': `Bearer ${token}` } }),
+          fetch(`${API}/users`, { headers: { 'Authorization': `Bearer ${token}` } }),
+          fetch(`${API}/sessions/history`, { headers: { 'Authorization': `Bearer ${token}` } }),
+        ]);
+        const sessions = await sessRes.json();
+        const users = await userRes.json();
+        const history = await histRes.json();
+        renderActiveSessions(sessions.sessions || mockActiveSessions);
+        renderUsers(users.users || mockUsers);
+        renderHistory(history.sessions || mockHistory);
+      } catch {
+        renderActiveSessions(mockActiveSessions);
+        renderUsers(mockUsers);
+        renderHistory(mockHistory);
+      }
+    }
+
+    function renderActiveSessions(sessions) {
+      document.getElementById('statSessions').textContent = sessions.length;
+      document.getElementById('activeSessions').innerHTML = sessions.map(s => `
+        <tr>
+          <td>${s.user}</td>
+          <td>${s.station}</td>
+          <td>${s.vehicle}</td>
+          <td class="session-active">🟢 ${s.start}</td>
+          <td style="color:var(--warn)">${s.cost}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderUsers(users) {
+      document.getElementById('statUsers').textContent = users.length;
+      document.getElementById('userTable').innerHTML = users.map(u => `
+        <tr>
+          <td><b>${u.name}</b></td>
+          <td style="color:var(--muted)">${u.email}</td>
+          <td>${u.vehicle}</td>
+          <td><span class="badge-role ${u.role}">${u.role}</span></td>
+          <td>${u.sessions}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderHistory(sessions) {
+      document.getElementById('sessionHistory').innerHTML = sessions.map(s => `
+        <tr>
+          <td>${s.user}</td>
+          <td>${s.station}</td>
+          <td>${s.start}</td>
+          <td>${s.end}</td>
+          <td>${s.duration}</td>
+          <td style="color:var(--accent2)">${s.energy}</td>
+          <td style="color:var(--warn)">${s.amount}</td>
+          <td class="session-ended">✅ ${s.status}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Nav auth
+    const user = JSON.parse(localStorage.getItem('voltmap_user') || 'null');
+    const navAuth = document.getElementById('navAuth');
+    if (user) {
+      navAuth.innerHTML = `<span style="color:var(--muted);font-size:13px;">👋 ${user.name}</span>
+        <button class="btn-outline" onclick="localStorage.clear();window.location.href='../index.html'">Logout</button>`;
+    } else {
+      navAuth.innerHTML = `<a href="login.html" class="btn-outline">Login</a>`;
+    }
+
+    loadDashboard();
+    setInterval(loadDashboard, 30000);
+  </script>
+</body>
+</html>
